@@ -21,16 +21,21 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Restore project source
         shell: pwsh
         run: |
-          $b64 = Get-Content -Raw build/HarnessCloud.tar.gz.b64
-          [IO.File]::WriteAllBytes("build/HarnessCloud.tar.gz", [Convert]::FromBase64String($b64))
+          $b64 = (Get-Content -Raw build/HarnessCloud.tar.gz.b64) -replace '\s', ''
+          # Repair a single missing Base64 padding character in the stored archive.
+          if (($b64.Length % 4) -eq 3) { $b64 += '=' }
+          if (($b64.Length % 4) -ne 0) { throw "Invalid Base64 archive length: $($b64.Length)" }
+          [byte[]]$archive = [Convert]::FromBase64String($b64)
+          [IO.File]::WriteAllBytes("build/HarnessCloud.tar.gz", $archive)
           if (Test-Path "HarnessCloud") { Remove-Item -Recurse -Force "HarnessCloud" }
           New-Item -ItemType Directory -Force "HarnessCloud" | Out-Null
           tar -xzf build/HarnessCloud.tar.gz -C HarnessCloud
+          if (-not (Test-Path "HarnessCloud/package.json")) { throw "HarnessCloud/package.json was not extracted" }
 
       - name: Install dependencies
         working-directory: HarnessCloud
@@ -39,6 +44,13 @@ jobs:
       - name: Build Windows portable application
         working-directory: HarnessCloud
         run: npx electron-builder --win dir --x64
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "HarnessCloud/release/win-unpacked/Harness Cloud.exe")) {
+            throw "Harness Cloud.exe was not produced"
+          }
 
       - name: Package portable folder
         shell: pwsh
