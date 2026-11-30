@@ -1,8 +1,10 @@
-name: Build Harness Cloud installer
+name: Build Harness Cloud portable
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -20,7 +22,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - name: Restore project source
         shell: pwsh
@@ -35,20 +36,25 @@ jobs:
         working-directory: HarnessCloud
         run: npm install
 
-      - name: Build Windows installer
+      - name: Build Windows portable application
         working-directory: HarnessCloud
-        run: npm run dist
+        run: npx electron-builder --win dir --x64
 
-      - name: Upload installer artifact
+      - name: Package portable folder
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "HarnessCloud/release/win-unpacked/*" -DestinationPath "Harness-Cloud-Portable.zip" -Force
+
+      - name: Upload portable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Harness-Cloud-Windows
-          path: HarnessCloud/release/*.exe
+          name: Harness-Cloud-Portable
+          path: Harness-Cloud-Portable.zip
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: HarnessCloud/release/*.exe
+          files: Harness-Cloud-Portable.zip
           generate_release_notes: true
