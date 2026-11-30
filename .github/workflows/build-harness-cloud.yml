@@ -1,0 +1,54 @@
+name: Build Harness Cloud installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Restore project source
+        shell: pwsh
+        run: |
+          $b64 = Get-Content -Raw build/HarnessCloud.tar.gz.b64
+          [IO.File]::WriteAllBytes("build/HarnessCloud.tar.gz", [Convert]::FromBase64String($b64))
+          if (Test-Path "HarnessCloud") { Remove-Item -Recurse -Force "HarnessCloud" }
+          New-Item -ItemType Directory -Force "HarnessCloud" | Out-Null
+          tar -xzf build/HarnessCloud.tar.gz -C HarnessCloud
+
+      - name: Install dependencies
+        working-directory: HarnessCloud
+        run: npm install
+
+      - name: Build Windows installer
+        working-directory: HarnessCloud
+        run: npm run dist
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Harness-Cloud-Windows
+          path: HarnessCloud/release/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: HarnessCloud/release/*.exe
+          generate_release_notes: true
